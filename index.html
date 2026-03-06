@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Maze Escape</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Exo+2:wght@300;400;600&display=swap');
+
+  :root {
+    --bg: #0a0a1a;
+    --wall: #1a1a3e;
+    --wall-border: #2d2d6b;
+    --path: #0d0d2b;
+    --accent: #00f5ff;
+    --accent2: #ff006e;
+    --exit-color: #00ff88;
+    --text: #e0e0ff;
+    --gold: #ffd700;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    font-family: 'Exo 2', sans-serif;
+    color: var(--text);
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 100vh;
+    background: 
+      radial-gradient(ellipse at 20% 20%, rgba(0,245,255,0.05) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 80%, rgba(255,0,110,0.05) 0%, transparent 50%),
+      #0a0a1a;
+  }
+
+  /* ─── SCREENS ─── */
+  .screen { display: none; width: 100%; height: 100vh; flex-direction: column; align-items: center; justify-content: center; }
+  .screen.active { display: flex; }
+
+  /* ─── CHARACTER SELECT ─── */
+  #selectScreen {
+    padding: 20px 16px;
+    gap: 16px;
+    overflow-y: auto;
+  }
+
+  .game-title {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(22px, 6vw, 36px);
+    font-weight: 900;
+    color: var(--accent);
+    text-shadow: 0 0 20px var(--accent), 0 0 40px rgba(0,245,255,0.3);
+    letter-spacing: 3px;
+    text-align: center;
+  }
+
+  .game-subtitle {
+    font-size: 12px;
+    color: rgba(224,224,255,0.5);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    text-align: center;
+  }
+
+  .select-label {
+    font-family: 'Orbitron', monospace;
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--accent2);
+    text-transform: uppercase;
+    text-align: center;
+  }
+
+  .characters-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    width: 100%;
+    max-width: 360px;
+  }
+
+  .char-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 8px;
+    border-radius: 16px;
+    border: 2px solid rgba(255,255,255,0.08);
+    background: rgba(255,255,255,0.03);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .char-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(0,245,255,0.1), transparent);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .char-card:hover::before, .char-card.selected::before { opacity: 1; }
+
+  .char-card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 20px rgba(0,245,255,0.3), inset 0 0 20px rgba(0,245,255,0.05);
+  }
+
+  .char-card:active { transform: scale(0.95); }
+
+  .char-avatar {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.1);
+    overflow: hidden;
+    background: rgba(255,255,255,0.05);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    transition: border-color 0.2s;
+    position: relative;
+  }
+
+  .char-card.selected .char-avatar {
+    border-color: var(--accent);
+    box-shadow: 0 0 15px rgba(0,245,255,0.5);
+  }
+
+  .char-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: none;
+  }
+
+  .char-avatar img.loaded { display: block; }
+
+  .char-name {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-align: center;
+    color: rgba(224,224,255,0.8);
+  }
+
+  .selected-check {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 18px;
+    height: 18px;
+    background: var(--accent);
+    border-radius: 50%;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: #000;
+    font-weight: 900;
+  }
+
+  .char-card.selected .selected-check { display: flex; }
+
+  .btn-start {
+    font-family: 'Orbitron', monospace;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    padding: 14px 40px;
+    border: none;
+    border-radius: 50px;
+    background: linear-gradient(135deg, var(--accent), #0099cc);
+    color: #000;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: 0 0 20px rgba(0,245,255,0.4);
+    text-transform: uppercase;
+  }
+
+  .btn-start:hover { transform: scale(1.05); box-shadow: 0 0 30px rgba(0,245,255,0.6); }
+  .btn-start:active { transform: scale(0.98); }
+  .btn-start:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  /* ─── GAME SCREEN ─── */
+  #gameScreen {
+    justify-content: flex-start;
+    padding: 0;
+    gap: 0;
+  }
+
+  /* HUD */
+  #hud {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: rgba(0,0,0,0.6);
+    border-bottom: 1px solid rgba(0,245,255,0.15);
+    flex-shrink: 0;
+    gap: 4px;
+  }
+
+  .hud-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+  }
+
+  .hud-label {
+    font-size: 8px;
+    letter-spacing: 2px;
+    color: rgba(224,224,255,0.4);
+    text-transform: uppercase;
+  }
+
+  .hud-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent);
+    text-shadow: 0 0 8px var(--accent);
+  }
+
+  .hud-val.gold { color: var(--gold); text-shadow: 0 0 8px var(--gold); }
+
+  .btn-restart {
+    font-family: 'Orbitron', monospace;
+    font-size: 9px;
+    padding: 6px 10px;
+    border: 1px solid var(--accent2);
+    border-radius: 20px;
+    background: rgba(255,0,110,0.1);
+    color: var(--accent2);
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .btn-restart:active { background: rgba(255,0,110,0.3); }
+
+  /* MAZE CANVAS */
+  #mazeWrap {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+
+  #mazeCanvas {
+    display: block;
+    image-rendering: pixelated;
+  }
+
+  /* CONTROLS */
+  #controls {
+    width: 100%;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 0 14px;
+    background: rgba(0,0,0,0.5);
+    border-top: 1px solid rgba(0,245,255,0.1);
+  }
+
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 50px);
+    grid-template-rows: repeat(3, 50px);
+    gap: 4px;
+  }
+
+  .dpad-btn {
+    width: 50px;
+    height: 50px;
+    border-radius: 12px;
+    border: 1.5px solid rgba(0,245,255,0.3);
+    background: rgba(0,245,255,0.07);
+    color: var(--accent);
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.1s;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  .dpad-btn:active, .dpad-btn.pressed {
+    background: rgba(0,245,255,0.25);
+    border-color: var(--accent);
+    transform: scale(0.92);
+    box-shadow: 0 0 12px rgba(0,245,255,0.4);
+  }
+
+  .dpad-empty { visibility: hidden; }
+
+  /* ─── WIN SCREEN ─── */
+  #winScreen {
+    gap: 20px;
+    padding: 30px 20px;
+    text-align: center;
+  }
+
+  .win-emoji { font-size: 64px; animation: bounce 0.6s infinite alternate; }
+  @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-12px); } }
+
+  .win-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--exit-color);
+    text-shadow: 0 0 20px var(--exit-color);
+    letter-spacing: 2px;
+  }
+
+  .win-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-width: 280px;
+  }
+
+  .win-stat {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .win-stat-label { font-size: 12px; color: rgba(224,224,255,0.5); letter-spacing: 2px; text-transform: uppercase; }
+  .win-stat-val { font-family: 'Orbitron', monospace; font-size: 18px; font-weight: 700; color: var(--accent); }
+
+  .btn-next {
+    font-family: 'Orbitron', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    padding: 14px 36px;
+    border: none;
+    border-radius: 50px;
+    background: linear-gradient(135deg, var(--exit-color), #00aa55);
+    color: #000;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: 0 0 20px rgba(0,255,136,0.4);
+    text-transform: uppercase;
+  }
+
+  .btn-next:active { transform: scale(0.97); }
+
+  /* particles */
+  .particle {
+    position: fixed;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: particleFly 1s ease-out forwards;
+  }
+  @keyframes particleFly {
+    0% { opacity: 1; transform: translate(0,0) scale(1); }
+    100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0); }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ SELECT SCREEN ═══════════════ -->
+<div id="selectScreen" class="screen active">
+  <div class="game-title">MAZE ESCAPE</div>
+  <div class="game-subtitle">Знайди вихід</div>
+  <div class="select-label">Обери персонажа</div>
+  <div class="characters-grid" id="charGrid"></div>
+  <button class="btn-start" id="btnStart" disabled>СТАРТ</button>
+</div>
+
+<!-- ═══════════════ GAME SCREEN ═══════════════ -->
+<div id="gameScreen" class="screen">
+  <div id="hud">
+    <div class="hud-item">
+      <span class="hud-label">Рівень</span>
+      <span class="hud-val" id="hudLevel">1</span>
+    </div>
+    <div class="hud-item">
+      <span class="hud-label">Час</span>
+      <span class="hud-val" id="hudTime">0:00</span>
+    </div>
+    <div class="hud-item">
+      <span class="hud-label">Рекорд</span>
+      <span class="hud-val gold" id="hudBest">—</span>
+    </div>
+    <button class="btn-restart" id="btnRestart">↺ RESTART</button>
+  </div>
+  <div id="mazeWrap">
+    <canvas id="mazeCanvas"></canvas>
+  </div>
+  <div id="controls">
+    <div class="dpad">
+      <div class="dpad-empty"></div>
+      <div class="dpad-btn" id="btnUp">▲</div>
+      <div class="dpad-empty"></div>
+      <div class="dpad-btn" id="btnLeft">◀</div>
+      <div class="dpad-empty"></div>
+      <div class="dpad-btn" id="btnRight">▶</div>
+      <div class="dpad-empty"></div>
+      <div class="dpad-btn" id="btnDown">▼</div>
+      <div class="dpad-empty"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ WIN SCREEN ═══════════════ -->
+<div id="winScreen" class="screen">
+  <div class="win-emoji">🏆</div>
+  <div class="win-title">ВИХІД!</div>
+  <div class="win-stats">
+    <div class="win-stat">
+      <span class="win-stat-label">Рівень</span>
+      <span class="win-stat-val" id="winLevel">1</span>
+    </div>
+    <div class="win-stat">
+      <span class="win-stat-label">Час</span>
+      <span class="win-stat-val" id="winTime">0:00</span>
+    </div>
+    <div class="win-stat">
+      <span class="win-stat-label">Рекорд</span>
+      <span class="win-stat-val" id="winBest">—</span>
+    </div>
+  </div>
+  <button class="btn-next" id="btnNext">НАСТУПНИЙ РІВЕНЬ ▶</button>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════
+//  DATA
+// ══════════════════════════════════════════════════
+const CHARACTERS = [
+  { id: 'Tito',    name: 'Tito',    emoji: '🐯', file: 'Tito.png' },
+  { id: 'Smartik', name: 'Smartik', emoji: '🦊', file: 'Smartik.png' },
+  { id: 'Junior',  name: 'Junior',  emoji: '🐺', file: 'Junior.png' },
+  { id: 'Fil',     name: 'Fil',     emoji: '🐘', file: 'Fil.png' },
+  { id: 'Milka',   name: 'Milka',   emoji: '🐮', file: 'Milka.png' },
+];
+
+// ══════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════
+let selectedChar = null;
+let charImgEl = null;
+let charOffscreenCanvas = null;
+
+let level = 1;
+let maze = null;
+let cols, rows;
+let playerX, playerY;
+let exitX, exitY;
+let timerInterval = null;
+let elapsed = 0;
+let bestTimes = {};
+let animTarget = null;
+let animCurrent = null;
+let animRAF = null;
+
+// ══════════════════════════════════════════════════
+//  DOM
+// ══════════════════════════════════════════════════
+const selectScreen = document.getElementById('selectScreen');
+const gameScreen   = document.getElementById('gameScreen');
+const winScreen    = document.getElementById('winScreen');
+const charGrid     = document.getElementById('charGrid');
+const btnStart     = document.getElementById('btnStart');
+const canvas       = document.getElementById('mazeCanvas');
+const ctx          = canvas.getContext('2d');
+const hudLevel     = document.getElementById('hudLevel');
+const hudTime      = document.getElementById('hudTime');
+const hudBest      = document.getElementById('hudBest');
+const btnRestart   = document.getElementById('btnRestart');
+const winLevelEl   = document.getElementById('winLevel');
+const winTimeEl    = document.getElementById('winTime');
+const winBestEl    = document.getElementById('winBest');
+const btnNext      = document.getElementById('btnNext');
+
+// ══════════════════════════════════════════════════
+//  CHARACTER SELECT
+// ══════════════════════════════════════════════════
+CHARACTERS.forEach((ch, i) => {
+  const card = document.createElement('div');
+  card.className = 'char-card';
+  card.innerHTML = `
+    <div class="char-avatar" id="avatar_${ch.id}">
+      <span class="emoji-fallback">${ch.emoji}</span>
+      <img src="${ch.file}" alt="${ch.name}" onload="imgLoaded(this,'${ch.id}')" onerror="imgError('${ch.id}')">
+    </div>
+    <div class="char-name">${ch.name}</div>
+    <div class="selected-check">✓</div>
+  `;
+  card.addEventListener('click', () => selectCharacter(ch, card));
+  charGrid.appendChild(card);
+  if (i === 4) card.style.gridColumn = '2'; // center last item
+});
+
+function imgLoaded(imgEl, id) {
+  imgEl.classList.add('loaded');
+  const emojiSpan = imgEl.parentElement.querySelector('.emoji-fallback');
+  if (emojiSpan) emojiSpan.style.display = 'none';
+  if (selectedChar && selectedChar.id === id) buildCharCanvas();
+}
+
+function imgError(id) {}
+
+function selectCharacter(ch, card) {
+  selectedChar = ch;
+  document.querySelectorAll('.char-card').forEach(c => c.classList.remove('selected'));
+  card.classList.add('selected');
+  btnStart.disabled = false;
+  buildCharCanvas();
+}
+
+function buildCharCanvas() {
+  if (!selectedChar) return;
+  const imgEl = document.querySelector(`#avatar_${selectedChar.id} img`);
+  charOffscreenCanvas = document.createElement('canvas');
+  const size = 64;
+  charOffscreenCanvas.width = size;
+  charOffscreenCanvas.height = size;
+  const c = charOffscreenCanvas.getContext('2d');
+  c.clearRect(0, 0, size, size);
+  c.beginPath();
+  c.arc(size/2, size/2, size/2, 0, Math.PI*2);
+  c.clip();
+  if (imgEl && imgEl.complete && imgEl.naturalWidth > 0) {
+    c.drawImage(imgEl, 0, 0, size, size);
+  } else {
+    c.fillStyle = '#1a1a3e';
+    c.fill();
+    c.font = `${size * 0.55}px serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(selectedChar.emoji, size/2, size/2);
+  }
+}
+
+btnStart.addEventListener('click', () => {
+  buildCharCanvas();
+  level = 1;
+  bestTimes = {};
+  showScreen('game');
+  startLevel();
+});
+
+// ══════════════════════════════════════════════════
+//  SCREENS
+// ══════════════════════════════════════════════════
+function showScreen(name) {
+  selectScreen.classList.remove('active');
+  gameScreen.classList.remove('active');
+  winScreen.classList.remove('active');
+  if (name === 'select') selectScreen.classList.add('active');
+  else if (name === 'game') gameScreen.classList.add('active');
+  else if (name === 'win') winScreen.classList.add('active');
+}
+
+// ══════════════════════════════════════════════════
+//  MAZE GENERATION (Recursive Backtracker)
+// ══════════════════════════════════════════════════
+function getMazeSize(lvl) {
+  const base = 9;
+  const grow = Math.floor((lvl - 1) / 2);
+  const s = base + grow * 2;
+  return Math.min(s, 25); // cap at 25
+}
+
+function generateMaze(c, r) {
+  // maze[y][x] = { top, right, bottom, left } walls
+  const m = Array.from({length: r}, () =>
+    Array.from({length: c}, () => ({ top: true, right: true, bottom: true, left: true, visited: false }))
+  );
+
+  const stack = [];
+  const start = { x: 0, y: 0 };
+  m[0][0].visited = true;
+  stack.push(start);
+
+  const dirs = [
+    { dx: 0, dy: -1, wall: 'top',    opp: 'bottom' },
+    { dx: 1, dy:  0, wall: 'right',  opp: 'left'   },
+    { dx: 0, dy:  1, wall: 'bottom', opp: 'top'    },
+    { dx:-1, dy:  0, wall: 'left',   opp: 'right'  },
+  ];
+
+  function shuffle(a) {
+    for (let i = a.length-1; i > 0; i--) {
+      const j = Math.floor(Math.random()*(i+1));
+      [a[i],a[j]] = [a[j],a[i]];
+    }
+    return a;
+  }
+
+  while (stack.length) {
+    const cur = stack[stack.length - 1];
+    const shuffled = shuffle([...dirs]);
+    let moved = false;
+    for (const d of shuffled) {
+      const nx = cur.x + d.dx;
+      const ny = cur.y + d.dy;
+      if (nx >= 0 && nx < c && ny >= 0 && ny < r && !m[ny][nx].visited) {
+        m[cur.y][cur.x][d.wall] = false;
+        m[ny][nx][d.opp] = false;
+        m[ny][nx].visited = true;
+        stack.push({ x: nx, y: ny });
+        moved = true;
+        break;
+      }
+    }
+    if (!moved) stack.pop();
+  }
+  return m;
+}
+
+// ══════════════════════════════════════════════════
+//  LEVEL SETUP
+// ══════════════════════════════════════════════════
+function startLevel() {
+  stopTimer();
+  elapsed = 0;
+  updateHUD();
+
+  const size = getMazeSize(level);
+  cols = size;
+  rows = size;
+  maze = generateMaze(cols, rows);
+
+  playerX = 0;
+  playerY = 0;
+  exitX = cols - 1;
+  exitY = rows - 1;
+
+  resizeCanvas();
+  animCurrent = { x: playerX, y: playerY };
+  animTarget  = { x: playerX, y: playerY };
+
+  drawAll();
+  startTimer();
+  hudLevel.textContent = level;
+}
+
+// ══════════════════════════════════════════════════
+//  CANVAS / DRAWING
+// ══════════════════════════════════════════════════
+let CELL = 30;
+
+function resizeCanvas() {
+  const wrap = document.getElementById('mazeWrap');
+  const ww = wrap.clientWidth  || window.innerWidth;
+  const wh = wrap.clientHeight || (window.innerHeight - 100 - 90);
+  CELL = Math.floor(Math.min(ww / cols, wh / rows));
+  if (CELL < 10) CELL = 10;
+  canvas.width  = CELL * cols;
+  canvas.height = CELL * rows;
+}
+
+function drawAll() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // background
+  ctx.fillStyle = '#0d0d2b';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // cells
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      drawCell(x, y);
+    }
+  }
+
+  // exit glow
+  drawExit();
+
+  // player
+  drawPlayer(animCurrent.x, animCurrent.y);
+}
+
+function drawCell(x, y) {
+  const px = x * CELL;
+  const py = y * CELL;
+  const cell = maze[y][x];
+  const W = 2;
+  ctx.strokeStyle = '#2d2d6b';
+  ctx.lineWidth = W;
+  ctx.lineCap = 'round';
+
+  if (cell.top)    { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px+CELL, py); ctx.stroke(); }
+  if (cell.right)  { ctx.beginPath(); ctx.moveTo(px+CELL, py); ctx.lineTo(px+CELL, py+CELL); ctx.stroke(); }
+  if (cell.bottom) { ctx.beginPath(); ctx.moveTo(px, py+CELL); ctx.lineTo(px+CELL, py+CELL); ctx.stroke(); }
+  if (cell.left)   { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py+CELL); ctx.stroke(); }
+}
+
+function drawExit() {
+  const px = exitX * CELL;
+  const py = exitY * CELL;
+  const grd = ctx.createRadialGradient(px+CELL/2, py+CELL/2, 2, px+CELL/2, py+CELL/2, CELL*0.8);
+  grd.addColorStop(0, 'rgba(0,255,136,0.35)');
+  grd.addColorStop(1, 'rgba(0,255,136,0)');
+  ctx.fillStyle = grd;
+  ctx.fillRect(px, py, CELL, CELL);
+
+  ctx.fillStyle = 'rgba(0,255,136,0.7)';
+  ctx.font = `bold ${Math.max(8, CELL*0.35)}px Exo 2, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('EXIT', px + CELL/2, py + CELL/2);
+}
+
+function drawPlayer(fx, fy) {
+  const px = fx * CELL;
+  const py = fy * CELL;
+  const cx = px + CELL/2;
+  const cy = py + CELL/2;
+  const r  = CELL * 0.38;
+
+  // glow
+  const grd = ctx.createRadialGradient(cx, cy, 1, cx, cy, r*1.8);
+  grd.addColorStop(0, 'rgba(0,245,255,0.4)');
+  grd.addColorStop(1, 'rgba(0,245,255,0)');
+  ctx.fillStyle = grd;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r*1.8, 0, Math.PI*2);
+  ctx.fill();
+
+  // clip circle
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI*2);
+  ctx.clip();
+
+  if (charOffscreenCanvas) {
+    ctx.drawImage(charOffscreenCanvas, cx-r, cy-r, r*2, r*2);
+  } else {
+    ctx.fillStyle = '#1a1a3e';
+    ctx.fill();
+    ctx.font = `${r*1.2}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(selectedChar ? selectedChar.emoji : '😀', cx, cy);
+  }
+  ctx.restore();
+
+  // ring
+  ctx.strokeStyle = '#00f5ff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI*2);
+  ctx.stroke();
+}
+
+// ══════════════════════════════════════════════════
+//  MOVEMENT
+// ══════════════════════════════════════════════════
+let isAnimating = false;
+
+function tryMove(dx, dy) {
+  if (isAnimating) return;
+  const nx = playerX + dx;
+  const ny = playerY + dy;
+  if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) return;
+
+  const cell = maze[playerY][playerX];
+  if (dx === 1  && cell.right)  return;
+  if (dx === -1 && cell.left)   return;
+  if (dy === 1  && cell.bottom) return;
+  if (dy === -1 && cell.top)    return;
+
+  playerX = nx;
+  playerY = ny;
+  animateTo(nx, ny);
+}
+
+function animateTo(tx, ty) {
+  isAnimating = true;
+  const startX = animCurrent.x;
+  const startY = animCurrent.y;
+  const dur = 80;
+  const t0 = performance.now();
+
+  function step(now) {
+    const t = Math.min((now - t0) / dur, 1);
+    const ease = t < 0.5 ? 2*t*t : -1+(4-2*t)*t;
+    animCurrent.x = startX + (tx - startX) * ease;
+    animCurrent.y = startY + (ty - startY) * ease;
+    drawAll();
+    if (t < 1) {
+      animRAF = requestAnimationFrame(step);
+    } else {
+      animCurrent.x = tx;
+      animCurrent.y = ty;
+      isAnimating = false;
+      drawAll();
+      checkWin();
+    }
+  }
+  animRAF = requestAnimationFrame(step);
+}
+
+function checkWin() {
+  if (playerX === exitX && playerY === exitY) {
+    stopTimer();
+    spawnParticles();
+    const timeStr = formatTime(elapsed);
+    const key = `level_${level}`;
+    if (!bestTimes[key] || elapsed < bestTimes[key]) {
+      bestTimes[key] = elapsed;
+    }
+    const bestStr = formatTime(bestTimes[key]);
+
+    setTimeout(() => {
+      winLevelEl.textContent = level;
+      winTimeEl.textContent = timeStr;
+      winBestEl.textContent = bestStr;
+      showScreen('win');
+    }, 400);
+  }
+}
+
+// ══════════════════════════════════════════════════
+//  TIMER
+// ══════════════════════════════════════════════════
+function startTimer() {
+  timerInterval = setInterval(() => {
+    elapsed++;
+    updateHUD();
+  }, 1000);
+}
+
+function stopTimer() {
+  clearInterval(timerInterval);
+  timerInterval = null;
+}
+
+function formatTime(s) {
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${m}:${String(sec).padStart(2,'0')}`;
+}
+
+function updateHUD() {
+  hudTime.textContent = formatTime(elapsed);
+  hudLevel.textContent = level;
+  const key = `level_${level}`;
+  hudBest.textContent = bestTimes[key] ? formatTime(bestTimes[key]) : '—';
+}
+
+// ══════════════════════════════════════════════════
+//  PARTICLES
+// ══════════════════════════════════════════════════
+function spawnParticles() {
+  const colors = ['#00f5ff','#ff006e','#00ff88','#ffd700','#ffffff'];
+  for (let i = 0; i < 30; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.style.left = (window.innerWidth/2) + 'px';
+    p.style.top  = (window.innerHeight/2) + 'px';
+    p.style.background = colors[Math.floor(Math.random()*colors.length)];
+    const angle = Math.random() * Math.PI * 2;
+    const dist  = 80 + Math.random() * 160;
+    p.style.setProperty('--tx', `${Math.cos(angle)*dist}px`);
+    p.style.setProperty('--ty', `${Math.sin(angle)*dist}px`);
+    p.style.animationDuration = (0.5 + Math.random()*0.8) + 's';
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 1500);
+  }
+}
+
+// ══════════════════════════════════════════════════
+//  CONTROLS — BUTTONS
+// ══════════════════════════════════════════════════
+function addDpadBtn(id, dx, dy) {
+  const btn = document.getElementById(id);
+  let interval = null;
+
+  function press() {
+    btn.classList.add('pressed');
+    tryMove(dx, dy);
+    interval = setInterval(() => tryMove(dx, dy), 160);
+  }
+  function release() {
+    btn.classList.remove('pressed');
+    clearInterval(interval);
+  }
+
+  btn.addEventListener('touchstart', e => { e.preventDefault(); press(); }, { passive: false });
+  btn.addEventListener('touchend',   e => { e.preventDefault(); release(); }, { passive: false });
+  btn.addEventListener('mousedown',  press);
+  btn.addEventListener('mouseup',    release);
+  btn.addEventListener('mouseleave', release);
+}
+
+addDpadBtn('btnUp',    0, -1);
+addDpadBtn('btnDown',  0,  1);
+addDpadBtn('btnLeft', -1,  0);
+addDpadBtn('btnRight', 1,  0);
+
+// ── KEYBOARD ──
+document.addEventListener('keydown', e => {
+  if (gameScreen.classList.contains('active')) {
+    if (e.key === 'ArrowUp'    || e.key === 'w') { e.preventDefault(); tryMove(0,-1); }
+    if (e.key === 'ArrowDown'  || e.key === 's') { e.preventDefault(); tryMove(0, 1); }
+    if (e.key === 'ArrowLeft'  || e.key === 'a') { e.preventDefault(); tryMove(-1,0); }
+    if (e.key === 'ArrowRight' || e.key === 'd') { e.preventDefault(); tryMove(1, 0); }
+  }
+});
+
+// ── SWIPE ──
+let touchSX = 0, touchSY = 0;
+canvas.addEventListener('touchstart', e => {
+  touchSX = e.touches[0].clientX;
+  touchSY = e.touches[0].clientY;
+}, { passive: true });
+
+canvas.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchSX;
+  const dy = e.changedTouches[0].clientY - touchSY;
+  const minSwipe = 20;
+  if (Math.abs(dx) < minSwipe && Math.abs(dy) < minSwipe) return;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    tryMove(dx > 0 ? 1 : -1, 0);
+  } else {
+    tryMove(0, dy > 0 ? 1 : -1);
+  }
+}, { passive: true });
+
+// ══════════════════════════════════════════════════
+//  BUTTONS
+// ══════════════════════════════════════════════════
+btnRestart.addEventListener('click', () => {
+  stopTimer();
+  startLevel();
+});
+
+btnNext.addEventListener('click', () => {
+  level++;
+  showScreen('game');
+  startLevel();
+});
+
+// ══════════════════════════════════════════════════
+//  RESIZE
+// ══════════════════════════════════════════════════
+window.addEventListener('resize', () => {
+  if (gameScreen.classList.contains('active') && maze) {
+    resizeCanvas();
+    animCurrent = { x: playerX, y: playerY };
+    drawAll();
+  }
+});
+
+window.addEventListener('orientationchange', () => {
+  setTimeout(() => {
+    if (gameScreen.classList.contains('active') && maze) {
+      resizeCanvas();
+      animCurrent = { x: playerX, y: playerY };
+      drawAll();
+    }
+  }, 300);
+});
+</script>
+</body>
+</html>
